@@ -108,6 +108,7 @@
 #include <tfboost/functions/RCFilter.h>
 #include <tfboost/core/Convolution.h>
 #include <tfboost/core/Noise.h>
+#include <tfboost/ConfigParser.h>
 #include <tfboost/InputOutput.h>
 #include <tfboost/Algorithms.h>
 #include <tfboost/core/Digitization.h>
@@ -128,7 +129,7 @@ int main(int argv, char** argc)
    * --------------------------------------------*/
  
   libconf::Config Cfg;
-  Cfg.readFile("../etc/deconvolution.cfg");
+  tfboost::ReadConfiguration(Cfg, "../etc/deconvolution.cfg");
   const libconf::Setting& cfg_root  = Cfg.getRoot();
   
   TString OutputDirectory          = (const char*) cfg_root["OutputDirectory"];
@@ -201,11 +202,8 @@ int main(int argv, char** argc)
       
       TObjArray *tokens = line.Tokenize( token1 );
       
-      TString data_str  = ((TObjString*) tokens->At( columnI ) )->GetString();
-      TString time_str  = ((TObjString*) tokens->At( columnT ) )->GetString();
-        
-      const double data = atof(data_str);
-      const double tm   = dT*offset + atof(time_str);
+      const double data = tfboost::detail::ReadColumn(*tokens, columnI, InputFile_current);
+      const double tm   = dT*offset + tfboost::detail::ReadColumn(*tokens, columnT, InputFile_current);
         
       time.push_back(tm);
       current.push_back(data);
@@ -217,6 +215,7 @@ int main(int argv, char** argc)
     }
   } else { SAFE_EXIT(true, "Input file cannot be open.") }
   myFile.close();
+  SAFE_EXIT( current.empty(), "No samples found in " << InputFile_current << ".")
 
 
   // add zeros until Nsamples is reached
@@ -240,10 +239,11 @@ int main(int argv, char** argc)
   tfboost::core::time_digitize( current, time, dT, max, engine, false);
 
   // recreate a time vector with fixed timestep
-  for(int i=0; i<Nsamples; i++){time[i]=i*dT;}
+  // (time_digitize leaves fewer than Nsamples points)
+  for(size_t i=0; i<time.size(); i++){time[i]=i*dT;}
 
   // make spline with fixed timestep and save it in "signal"
-  auto signal = hydra::make_spline<double>(time, current);
+  auto signal = tfboost::core::make_spline<double>(time, current);
 
   DEBUG(time[0])
   DEBUG(time.back())
@@ -278,11 +278,8 @@ int main(int argv, char** argc)
       
       TObjArray *tokens = line2.Tokenize( token2 );
       
-      TString data_str  = ((TObjString*) tokens->At( columnI ) )->GetString();
-      TString time_str  = ((TObjString*) tokens->At( columnT ) )->GetString();
-        
-      const double data = atof(data_str);
-      const double tm   = dT*offset + atof(time_str);
+      const double data = scale * tfboost::detail::ReadColumn(*tokens, columnI, conv_inputfile);
+      const double tm   = dT*offset + tfboost::detail::ReadColumn(*tokens, columnT, conv_inputfile);
         
       time2.push_back(tm);
       voltage2.push_back(data);
@@ -295,6 +292,7 @@ int main(int argv, char** argc)
     }
   } else { SAFE_EXIT(true, "Input file cannot be open.") }
   myFile2.close();
+  SAFE_EXIT( voltage2.empty(), "No samples found in " << conv_inputfile << ".")
 
 
    // add zeros until Nsamples is reached
@@ -317,7 +315,7 @@ int main(int argv, char** argc)
   tfboost::core::time_digitize( voltage2, time2, dT, max, engine, false);  
 
   // make spline with same time array of current and save it in "kernel"
-  auto kernel = hydra::make_spline<double>(time, voltage2);
+  auto kernel = tfboost::core::make_spline<double>(time, voltage2);
 
       
   /* ----------------------------------------------
@@ -340,17 +338,17 @@ int main(int argv, char** argc)
     tfboost::core::convolve(fft_backend, kernel, signal, conv_data_h, min, max, Nsamples);
   }  
   
-  if(filter){
-    auto conv_temp = hydra::make_spline<double>(time, conv_data_h);
-    tfboost::core::convolve(fft_backend, flt, conv_temp, conv_data_h, min, max, Nsamples);
-  }
-  
-
+  // the time of the Nsamples points of the result
   hydra::host::vector<double> time_f;
   double dT_f = (max-min)/(Nsamples-1);
   for(size_t i=0; i<conv_data_h.size(); ++i) time_f.push_back(i*dT_f);
 
-  auto conv = hydra::make_spline<double>(time_f, conv_data_h);
+  if(filter){
+    auto conv_temp = tfboost::core::make_spline<double>(time_f, conv_data_h);
+    tfboost::core::convolve(fft_backend, flt, conv_temp, conv_data_h, min, max, Nsamples);
+  }
+
+  auto conv = tfboost::core::make_spline<double>(time_f, conv_data_h);
   DEBUG(time_f[0])
   DEBUG(time_f.back())
   DEBUG(time_f.size())
@@ -396,7 +394,7 @@ int main(int argv, char** argc)
       
   canvas.SaveAs(OutputDirectory + "plots/" + OutputFileName + ".pdf");
   
-  tfboost::SaveConvToFile(conv_data_h, time, dT, OutputDirectory + OutputFileName + ".txt" );
+  tfboost::SaveConvToFile(conv_data_h, time_f, dT, OutputDirectory + OutputFileName + ".txt" );
   
   return 0;
 }

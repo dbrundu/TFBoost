@@ -34,6 +34,7 @@
 #include <tfboost/Types.h>
 #include <tfboost/Utils.h>
 #include <tfboost/Concepts.h>
+#include <tfboost/core/Spline.h>
 
 
 namespace tfboost {
@@ -98,7 +99,7 @@ inline void time_digitize(Iterable& data,
     HostSignal_t time_dig;
 
     //time and data are the not digitized ones
-    auto conv_spline = hydra::make_spline<double>(time, data );
+    auto conv_spline = tfboost::core::make_spline<double>(time, data );
 
     tfboost::core::detail::do_time_digitization(conv_dig, time_dig, conv_spline, dT, Tmax, rng, rndmphase);
 

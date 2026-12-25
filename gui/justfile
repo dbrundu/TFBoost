@@ -1,0 +1,26 @@
+# Development of the GUI. Run `just` to list the recipes.
+#
+# Never build `server` and `frontend` in one cargo command: it would turn on
+# app's `ssr` and `hydrate` features together.
+
+native := "-p domain -p engine -p app -p server --features app/ssr"
+wasm := "-p frontend --target wasm32-unknown-unknown --target-dir target/front"
+
+[private]
+default:
+    @just --list --unsorted
+
+# Serve with live reload at http://127.0.0.1:8430; needs cargo-leptos and ../build
+dev:
+    cargo leptos watch
+
+# Format, lint and test everything
+check:
+    cargo fmt --all --check
+    cargo clippy {{ native }} --all-targets -- -D warnings
+    cargo clippy {{ wasm }} -- -D warnings
+    cargo test {{ native }}
+
+# Build the container image on top of localhost/tfboost
+image:
+    podman build -f deploy/Containerfile -t tfboost-gui .

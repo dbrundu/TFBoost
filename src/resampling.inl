@@ -106,6 +106,7 @@
 #include <tfboost/functions/ButterworthFilter.h>
 #include <tfboost/core/Convolution.h>
 #include <tfboost/core/Noise.h>
+#include <tfboost/ConfigParser.h>
 #include <tfboost/InputOutput.h>
 #include <tfboost/Algorithms.h>
 #include <tfboost/core/Digitization.h>
@@ -126,7 +127,7 @@ int main(int argv, char** argc)
    * --------------------------------------------*/
  
   libconf::Config Cfg;
-  Cfg.readFile("../etc/resampling.cfg");
+  tfboost::ReadConfiguration(Cfg, "../etc/resampling.cfg");
   const libconf::Setting& cfg_root  = Cfg.getRoot();
   
 
@@ -187,11 +188,8 @@ int main(int argv, char** argc)
           
           TObjArray *tokens = line.Tokenize( token );
           
-          TString data_str  = ((TObjString*) tokens->At( columnI ) )->GetString();
-          TString time_str  = ((TObjString*) tokens->At( columnT ) )->GetString();
-            
-          const double data = atof(data_str);
-          const double tm   = atof(time_str);
+          const double data = scale * tfboost::detail::ReadColumn(*tokens, columnI, InputFile_current);
+          const double tm   = tfboost::detail::ReadColumn(*tokens, columnT, InputFile_current);
             
           idx.push_back(j);
           time.push_back(tm);
@@ -204,6 +202,8 @@ int main(int argv, char** argc)
         }
       } else { SAFE_EXIT(true, "Input file cannot be open.") }
       myFile.close();
+
+      SAFE_EXIT( time.size() < 11, "Fewer than 11 samples found in " << InputFile_current << ".")
 
       // check timestep size
       double dtIN;
@@ -304,11 +304,8 @@ int main(int argv, char** argc)
               
               TObjArray *tokens = line.Tokenize( token );
               
-              TString data_str  = ((TObjString*) tokens->At( columnI ) )->GetString();
-              TString time_str  = ((TObjString*) tokens->At( columnT ) )->GetString();
-                
-              const double data = atof(data_str);
-              const double tm   = atof(time_str);
+              const double data = scale * tfboost::detail::ReadColumn(*tokens, columnI, currentfilename);
+              const double tm   = tfboost::detail::ReadColumn(*tokens, columnT, currentfilename);
                 
               idx.push_back(j);
               time.push_back(tm);
@@ -321,6 +318,8 @@ int main(int argv, char** argc)
             }
           } else { SAFE_EXIT(true, "Input file cannot be open.") }
           myFile.close();
+
+          SAFE_EXIT( time.size() < 11, "Fewer than 11 samples found in " << currentfilename << ".")
 
           // check timestep size
           double dtIN;

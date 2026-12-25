@@ -1,0 +1,81 @@
+[workspace]
+resolver = "3"
+members = ["crates/domain", "crates/engine", "crates/app", "crates/frontend", "crates/server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+domain = { path = "crates/domain" }
+engine = { path = "crates/engine" }
+app = { path = "crates/app", default-features = false }
+
+leptos = "0.8.23"
+leptos_meta = "0.8.7"
+leptos_router = "0.8.17"
+leptos_axum = "0.8.10"
+wasm-bindgen = "0.2.130"
+web-sys = { version = "0.3.107", features = ["DomRect", "Element", "HtmlDialogElement", "HtmlElement", "Navigator", "PointerEvent"] }
+js-sys = "0.3"
+console_error_panic_hook = "0.1.7"
+
+axum = "0.8.9"
+tower = "0.5"
+tower-http = "0.6.11"
+http = "1"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "signal", "net", "time", "fs", "io-util", "sync", "process"] }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.21"
+jiff = { version = "1.1", default-features = false, features = ["std"] }
+clap = { version = "4.6", features = ["derive", "env"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "deny"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
+
+# The WASM bundle (cargo-leptos `lib-profile-release`).
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+# Not `true`: wasm-bindgen and wasm-opt read the list of WASM features. They
+# leave out the names afterwards.
+strip = "debuginfo"
+
+[[workspace.metadata.leptos]]
+name = "tfboost-gui"
+bin-package = "server"
+bin-target = "tfboost-gui"
+bin-exe-name = "tfboost-gui"
+lib-package = "frontend"
+lib-profile-release = "wasm-release"
+bin-default-features = false
+lib-default-features = false
+site-root = "target/site"
+site-pkg-dir = "pkg"
+style-file = "style/main.css"
+assets-dir = "public"
+site-addr = "127.0.0.1:8430"
+reload-port = 8431
+browserquery = "defaults"
+disable-erase-components = true

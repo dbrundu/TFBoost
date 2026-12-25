@@ -1,0 +1,35 @@
+# The GUI as a service of your user (docs/gui/DEPLOYMENT.md). Copy it to
+# ~/.config/containers/systemd/, then:
+#
+#   systemctl --user daemon-reload
+#   systemctl --user start tfboost-gui
+
+[Unit]
+Description=TFBoost GUI
+
+[Container]
+Image=localhost/tfboost-gui:latest
+ContainerName=tfboost-gui
+# This machine only. The GUI has no login: don't publish it further.
+PublishPort=127.0.0.1:8430:8430
+# Your data folder, in both lines.
+Volume=%h/TFBoost/data:/data
+Environment=TFBOOST_HOST_DATA_DIR=%h/TFBoost/data
+ReadOnly=true
+Tmpfs=/tmp
+NoNewPrivileges=true
+DropCapability=ALL
+SecurityLabelDisable=true
+HealthCmd=["/usr/local/bin/tfboost-gui","healthcheck"]
+HealthInterval=30s
+
+[Quadlet]
+# Don't wait for the network: the GUI is only used from this machine, and on
+# some systems that wait runs into its 90 s limit at every start.
+DefaultDependencies=false
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

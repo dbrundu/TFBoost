@@ -1,0 +1,833 @@
+/* The TFBoost GUI. Plain CSS: tokens first, then elements, then the few
+ * components. The theme follows the system. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --sunken: #f0f0f2;
+  --text: #18181b;
+  --muted: #52525b;
+  --border: #e4e4e7;
+  --border-strong: #8b8b95;
+  --accent: #1d62b8;
+  --accent-hover: #174f96;
+  --on-accent: #ffffff;
+  --good: #137535;
+  --good-bg: #ecfdf3;
+  --bad: #c42020;
+  --bad-bg: #fef1f1;
+  --busy: #1d5bd8;
+  --busy-bg: #eef4ff;
+  --advice-bg: #fff7e6;
+  --series-0: #257de0;
+  --series-1: #e4601c;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #101013;
+    --surface: #17171b;
+    --sunken: #0c0c0f;
+    --text: #ececef;
+    --muted: #a6a6b0;
+    --border: #2a2a31;
+    --border-strong: #6e6e7a;
+    --accent: #6aabf1;
+    --accent-hover: #9dc8f7;
+    --on-accent: #0f0f14;
+    --good: #4ade80;
+    --good-bg: #0f2a1a;
+    --bad: #f87171;
+    --bad-bg: #321414;
+    --busy: #7aa7ff;
+    --busy-bg: #14213d;
+    --advice-bg: #2d2208;
+    --series-0: #338ced;
+    --series-1: #e76624;
+    --grid: #303030;
+    --axis: #474747;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: 17px;
+}
+
+h3 {
+  font-size: 14px;
+}
+
+ul {
+  list-style: none;
+}
+
+a {
+  color: var(--accent);
+}
+
+code,
+pre,
+.path {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 13px;
+}
+
+code,
+.path {
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------ layout */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 28px;
+  padding: 10px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.top a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.top .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.top nav a {
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.top nav a:hover {
+  background: var(--sunken);
+}
+
+.top nav a[aria-current] {
+  color: var(--text);
+  background: var(--sunken);
+  font-weight: 550;
+}
+
+main {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+
+h1 + .card {
+  margin-top: 18px;
+}
+
+.lead {
+  max-width: 72ch;
+  margin: 6px 0 22px;
+  color: var(--muted);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+  gap: 20px;
+  align-items: start;
+}
+
+.workspace aside {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+form,
+aside {
+  display: grid;
+  gap: 20px;
+}
+
+@media (max-width: 1000px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace aside {
+    position: static;
+    max-height: none;
+  }
+}
+
+.card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.card > * {
+  min-width: 0;
+}
+
+.card > h3 {
+  margin-top: 6px;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* ------------------------------------------------------------ fields */
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px 18px;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+label {
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.toggle label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-weight: 450;
+}
+
+.symbol {
+  margin-left: 6px;
+  color: var(--muted);
+  font-family: "Times New Roman", serif;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.control {
+  position: relative;
+  display: flex;
+  gap: 8px;
+}
+
+input:not([type="checkbox"]),
+select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font: inherit;
+}
+
+input.path {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 13px;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  transform: translateY(2px);
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+/* The value as the program will read it, inside the box. */
+.reading {
+  position: absolute;
+  inset: 0 10px 0 auto;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.note:empty {
+  display: none;
+}
+
+.note.problem,
+.problem {
+  color: var(--bad);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.empty {
+  padding: 12px 0;
+  color: var(--muted);
+}
+
+.advice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  background: var(--advice-bg);
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+button {
+  height: 36px;
+  padding: 0 14px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--sunken);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+button.quiet {
+  border-color: transparent;
+}
+
+button.link {
+  height: auto;
+  margin-left: 6px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+}
+
+.advice button,
+.pager button {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.chip {
+  height: 30px;
+  border-radius: 15px;
+}
+
+.chip[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+details > summary {
+  cursor: pointer;
+}
+
+details > summary h2 {
+  display: inline;
+}
+
+details.card:not([open]) {
+  display: block;
+}
+
+details > :not(summary) {
+  margin-top: 12px;
+}
+
+/* Margins instead of a gap: the line for problems is often empty. */
+.run {
+  gap: 0;
+}
+
+.run .problem {
+  margin-bottom: 14px;
+}
+
+.run > details {
+  margin-top: 14px;
+}
+
+.run > .primary {
+  height: 42px;
+}
+
+/* The circuits are drawn on white. */
+.diagram {
+  max-width: 100%;
+  max-height: 260px;
+  margin: 0 auto;
+  padding: 10px;
+  background: #ffffff;
+  border-radius: 8px;
+}
+
+.results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 10px 14px;
+  background: var(--sunken);
+  border-radius: 6px;
+}
+
+.results dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.results dd {
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ browse */
+
+dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(680px, calc(100vh - 32px));
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+dialog header,
+dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+dialog footer {
+  min-height: 60px;
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+
+dialog .empty {
+  padding: 20px;
+}
+
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+dialog .places {
+  padding: 12px 20px;
+}
+
+.entries {
+  flex: 1;
+  min-height: 180px;
+  overflow-y: auto;
+  padding: 0 12px 12px;
+}
+
+.entry {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 5px 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+button.entry {
+  color: var(--text);
+}
+
+.entry.folder {
+  color: var(--accent);
+  font-weight: 550;
+}
+
+/* ------------------------------------------------------------ files and logs */
+
+.code {
+  max-height: 420px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  background: var(--sunken);
+  border-radius: 6px;
+  line-height: 1.55;
+}
+
+.log {
+  max-height: 560px;
+  border: 1px solid var(--border);
+}
+
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 18px 0 8px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------ runs */
+
+.badge {
+  padding: 2px 10px;
+  color: var(--muted);
+  background: var(--sunken);
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.badge.good {
+  color: var(--good);
+  background: var(--good-bg);
+}
+
+.badge.bad {
+  color: var(--bad);
+  background: var(--bad-bg);
+}
+
+.badge.busy {
+  color: var(--busy);
+  background: var(--busy-bg);
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+progress {
+  width: min(360px, 50vw);
+  accent-color: var(--accent);
+}
+
+.heading + .muted {
+  margin: 6px 0;
+}
+
+main > [aria-live] {
+  display: grid;
+  gap: 8px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs button {
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.tabs button[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+[role="tabpanel"] {
+  display: grid;
+  gap: 16px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th,
+td {
+  padding: 8px 14px 8px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+th {
+  color: var(--muted);
+  font-weight: 550;
+}
+
+.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.histograms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 16px;
+}
+
+/* ------------------------------------------------------------ plots */
+
+figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 6px;
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.legend svg {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.plot svg {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.plot text {
+  fill: var(--text);
+  font-size: 12px;
+}
+
+.plot .tick,
+.plot .muted {
+  fill: var(--muted);
+}
+
+.plot .tick {
+  font-variant-numeric: tabular-nums;
+}
+
+.grid {
+  stroke: var(--grid);
+}
+
+.axis {
+  stroke: var(--axis);
+}
+
+.series {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* The first of two curves shows on both sides of the second. */
+.series.under {
+  stroke-width: 6;
+  opacity: 0.45;
+}
+
+.series.s0 {
+  stroke: var(--series-0);
+}
+
+.series.s1 {
+  stroke: var(--series-1);
+}
+
+.dot {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.dot.s0 {
+  fill: var(--series-0);
+}
+
+.dot.s1 {
+  fill: var(--series-1);
+}
+
+.crosshair {
+  stroke: var(--border-strong);
+}
+
+.bar {
+  fill: var(--series-0);
+}
+
+.bar.hovered {
+  fill: var(--accent-hover);
+}
+
+.tooltip {
+  pointer-events: none;
+}
+
+.tooltip rect {
+  fill: var(--surface);
+  stroke: var(--border-strong);
+}

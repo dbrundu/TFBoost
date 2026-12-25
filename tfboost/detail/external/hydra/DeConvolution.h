@@ -184,7 +184,7 @@ deconvolute(detail::BackendPolicy<BACKEND> policy, detail::FFTPolicy<T, FFTBacke
 	auto normalize_fft =  detail::convolution::NormalizeFFT<T>(n);
 
     	auto first = hydra_thrust::make_transform_iterator( fft_product_output.first,normalize_fft);
-    	auto last  = hydra_thrust::make_transform_iterator(fft_product_output.first + nsamples+1,normalize_fft);
+    	auto last  = hydra_thrust::make_transform_iterator(fft_product_output.first + nsamples,normalize_fft);
 
 	auto fft_product_range = make_range(first, last);
 

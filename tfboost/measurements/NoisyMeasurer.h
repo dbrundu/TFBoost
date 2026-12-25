@@ -28,6 +28,7 @@
 #ifndef TFBOOST_MEASUREMENTS_NOISYMEASURER_H_
 #define TFBOOST_MEASUREMENTS_NOISYMEASURER_H_
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
@@ -77,32 +78,32 @@ public:
             return m;
         }
 
-        // RMS of the noise over the (digitized) offset region
-        size_t new_offset = c.offset*1e-12 / c.sampling_dT;
+        // RMS of the noise over the (digitized) offset region.
+        // Without an offset there is nothing to measure it on: -1, "not measured"
+        size_t new_offset = std::min<size_t>( c.offset*c.dT / c.sampling_dT, sig.size() );
         double rms_noise  = 0.0;
         for (size_t i=0; i<new_offset; i++) rms_noise += sig.amplitude()[i] * sig.amplitude()[i];
-        rms_noise = ::sqrt(rms_noise/new_offset);
+        rms_noise = new_offset>0 ? ::sqrt(rms_noise/new_offset) : -1.0;
         mctx.rms_noise = rms_noise;
 
         size_t timeatmax_idx    = tfboost::algo::GetTimeAtPeak(sig.amplitude());
         size_t TOA_LE_noise_idx = tfboost::algo::LeadingEdge(sig.amplitude(), c.LEthr);
 
         m[_tpeak]    = sig.time()[timeatmax_idx] ;
-        m[_toa_le]   = sig.time()[TOA_LE_noise_idx]  ;
-        m[_vonth_le] = sig.amplitude()[TOA_LE_noise_idx];
+        m[_toa_le]   = tfboost::algo::ValueAt(sig.time(), TOA_LE_noise_idx);
         m[_vpeak]    = tfboost::algo::GetVAtPeak(sig.amplitude());
 
         size_t TOA_CFD = tfboost::algo::ConstantFraction(sig.amplitude(), c.CFD_fr, m[_vpeak]);
-        m[_toa_cfd]    = sig.time()[TOA_CFD] ;
+        m[_toa_cfd]    = tfboost::algo::ValueAt(sig.time(), TOA_CFD);
 
         auto rm_noise  = tfboost::algo::TimeRefMethod( sig.amplitude(), sig.time(), m[_vpeak], c.RM_delay, c.bound_fit, /*noise?*/false, /*plot?*/false );
         m[_toa_rm]     = std::get<0>( rm_noise ) ;
-        m[_dvdt_rm]    = 1e-6 * std::get<2>( rm_noise ) ;
+        m[_dvdt_rm]    = tfboost::algo::InUnits( std::get<2>( rm_noise ), 1e-6 );
         m[_vonth_rm]   = std::get<1>( rm_noise ) ;
-        m[_dvdt_le]    = 1e-6 * mctx.SampRate * tfboost::algo::SlopeOnThrs(sig.amplitude(), TOA_LE_noise_idx);
-        m[_dvdt_cfd]   = 1e-6 * mctx.SampRate * tfboost::algo::SlopeOnThrs(sig.amplitude(), TOA_CFD);
-        m[_vonth_le]   = sig.amplitude()[TOA_LE_noise_idx];
-        m[_vonth_cfd]  = sig.amplitude()[TOA_CFD];
+        m[_dvdt_le]    = tfboost::algo::InUnits( tfboost::algo::SlopeOnThrs(sig.amplitude(), TOA_LE_noise_idx), 1e-6 * mctx.SampRate );
+        m[_dvdt_cfd]   = tfboost::algo::InUnits( tfboost::algo::SlopeOnThrs(sig.amplitude(), TOA_CFD), 1e-6 * mctx.SampRate );
+        m[_vonth_le]   = tfboost::algo::ValueAt(sig.amplitude(), TOA_LE_noise_idx);
+        m[_vonth_cfd]  = tfboost::algo::ValueAt(sig.amplitude(), TOA_CFD);
         m[_tot]        = tfboost::algo::TimeOverThr(sig.amplitude(), sig.time(), c.LEthr, c.LEthr) ;
 
         mctx.fill_jitter = false;
@@ -110,16 +111,16 @@ public:
         {
             // electronic jitter from the basic estimators
             mctx.fill_jitter = true;
-            mctx.jitter_cfd  = m[_toa_cfd]-clean[_toa_cfd];
-            mctx.jitter_le   = m[_toa_le] -clean[_toa_le];
-            mctx.jitter_rm   = m[_toa_rm] -clean[_toa_rm];
+            mctx.jitter_cfd  = jitter(m[_toa_cfd], clean[_toa_cfd]);
+            mctx.jitter_le   = jitter(m[_toa_le],  clean[_toa_le]);
+            mctx.jitter_rm   = jitter(m[_toa_rm],  clean[_toa_rm]);
         }
 
         if(c.MakeLinearFitNearThreshold && TOA_LE>1)
         {
             auto toa   = tfboost::algo::LinearFitNearThr( c.LEthr, sig.amplitude(), sig.time(), c.bound_fit, c.PlotLinFit, "LEfit");
             m[_toa_le]  = std::get<0>(toa);
-            m[_dvdt_le] = 1e-6*std::get<1>(toa) ;
+            m[_dvdt_le] = tfboost::algo::InUnits( std::get<1>(toa), 1e-6 );
         }
 
         if(c.MakeGaussianFitNearVmax && TOA_CFD>1)
@@ -129,8 +130,8 @@ public:
             m[_vpeak] = std::get<0>(gaussfit);
 
             auto cfd_idx  = tfboost::algo::ConstantFraction(sig.amplitude(), c.CFD_fr, m[_vpeak]);
-            m[_toa_cfd]   = sig.time()[cfd_idx] ;
-            m[_vonth_cfd] = sig.amplitude()[ cfd_idx ];
+            m[_toa_cfd]   = tfboost::algo::ValueAt(sig.time(), cfd_idx);
+            m[_vonth_cfd] = tfboost::algo::ValueAt(sig.amplitude(), cfd_idx);
 
             if(c.MakeLinearFitNearThreshold && TOA_LE>1)
             {
@@ -143,25 +144,25 @@ public:
                                                             /*noise?*/true, /*plot?*/c.PlotRMfit);
 
                 m[_toa_cfd]  = std::get<0>(toa_cf);
-                m[_dvdt_cfd] = 1e-6 * std::get<1>(toa_cf);
+                m[_dvdt_cfd] = tfboost::algo::InUnits( std::get<1>(toa_cf), 1e-6 );
                 m[_toa_rm]   = std::get<0>(rm) ;
                 m[_vonth_rm] = std::get<1>(rm);
-                m[_dvdt_rm]  = 1e-6 * std::get<2>(rm);
+                m[_dvdt_rm]  = tfboost::algo::InUnits( std::get<2>(rm), 1e-6 );
 
                 mctx.fill_jitter = true;
-                mctx.jitter_cfd  = m[_toa_cfd]-clean[_toa_cfd];
-                mctx.jitter_le   = m[_toa_le] -clean[_toa_le];
-                mctx.jitter_rm   = m[_toa_rm] -clean[_toa_rm];
+                mctx.jitter_cfd  = jitter(m[_toa_cfd], clean[_toa_cfd]);
+                mctx.jitter_le   = jitter(m[_toa_le],  clean[_toa_le]);
+                mctx.jitter_rm   = jitter(m[_toa_rm],  clean[_toa_rm]);
             }
         }
 
-        if(c.TOTcorrection)
+        if(c.TOTcorrection && m[_toa_le] > -1.0 && m[_tot] > -1.0)
             m[_toa_le] = tfboost::algo::CorrectTOA(m[_toa_le], m[_tot], c.TOT_a, c.TOT_b);
 
         // adding the time-tagger resolution
         if(c.TimeReferenceResolution)
             for(auto key : {_toa_le, _tpeak, _toa_cfd, _toa_rm, _tot} )
-                m[key] += mctx.TR_res;
+                if(m[key] > -1.0) m[key] += mctx.TR_res;
 
         mctx.valid = true;
         return m;
@@ -186,6 +187,15 @@ public:
         std::cout << "dv/dt (LE)               = " << m[_dvdt_le]   << " (uV/ps)\n";
         std::cout << "dv/dt (RM)               = " << m[_dvdt_rm]   << " (uV/ps)\n";
         std::cout << "RMS of noise             = " << mctx.rms_noise << " (V)\n";
+    }
+
+
+private:
+
+    // difference of two arrival times; NaN when one of them was not measured (-1)
+    static double jitter(double noisy, double clean)
+    {
+        return noisy > -1.0 && clean > -1.0 ? noisy - clean : std::nan("");
     }
 
 };

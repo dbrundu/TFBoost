@@ -36,6 +36,22 @@
 namespace tfboost { 
 
 /*
+ * Read a configuration file. Numbers are converted when needed, so that
+ * "dT = 1" is as good as "dT = 1.0": by default libconfig rejects it.
+ */
+inline void ReadConfiguration( libconfig::Config& cfg, const char* path )
+{
+    cfg.setAutoConvert(true);
+
+    try { cfg.readFile(path); }
+    catch(libconfig::ParseException const& e) {
+        SAFE_EXIT( true, "In " << path << ", line " << e.getLine() << ": " << e.getError() << ".") }
+    catch(libconfig::FileIOException const&) {
+        SAFE_EXIT( true, "The configuration file " << path << " cannot be read.") }
+}
+
+
+/*
  * Struct containing variables and methods to 
  * parse the libconfig configuration.
  */
@@ -117,6 +133,7 @@ struct ConfigParser
         
         if(!InputDirectory.EndsWith("/")) InputDirectory   = InputDirectory+"/";
         if(!OutputDirectory.EndsWith("/")) OutputDirectory = OutputDirectory+"/";
+        if(!NoiseDirectory.EndsWith("/")) NoiseDirectory   = NoiseDirectory+"/";
         
         
         dT_0 = dT;

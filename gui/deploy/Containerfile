@@ -1,0 +1,79 @@
+# The TFBoost image plus the GUI (docs/gui/DEPLOYMENT.md).
+#
+# Build the TFBoost image first, then this one:
+#
+#   podman build -f install/Dockerfile -t tfboost .
+#   podman build -f gui/deploy/Containerfile -t tfboost-gui gui
+#
+# or let ./start.sh --gui do both.
+
+ARG RUST_IMAGE=docker.io/library/rust:1.99.0-slim-trixie
+# Needs glibc 2.41 or newer, the version of Debian trixie above.
+ARG TFBOOST_IMAGE=localhost/tfboost:latest
+
+# ---- build -------------------------------------------------------------------
+FROM ${RUST_IMAGE} AS build
+
+# WASM_BINDGEN_VERSION must equal the version in Cargo.lock. A new version
+# needs its new digest.
+ARG WASM_BINDGEN_VERSION=0.2.130
+ARG WASM_BINDGEN_SHA256=9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+ARG BINARYEN_VERSION=version_123
+ARG BINARYEN_SHA256=e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eu; \
+    gh=https://github.com; \
+    fetch() { curl -fsSL --proto '=https' --tlsv1.2 -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }; \
+    cd /tmp; \
+    fetch bindgen.tar.gz "$gh/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl.tar.gz" "$WASM_BINDGEN_SHA256"; \
+    fetch binaryen.tar.gz "$gh/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-x86_64-linux.tar.gz" "$BINARYEN_SHA256"; \
+    tar xzf bindgen.tar.gz -C /usr/local/bin --strip-components=1 "wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl/wasm-bindgen"; \
+    tar xzf binaryen.tar.gz -C /usr/local/bin --strip-components=2 "binaryen-${BINARYEN_VERSION}/bin/wasm-opt"; \
+    rm bindgen.tar.gz binaryen.tar.gz
+
+WORKDIR /src
+COPY rust-toolchain.toml ./
+RUN rustup toolchain install
+
+COPY . .
+# What `cargo leptos build --release` does, without having to compile
+# cargo-leptos first. The two builds are separate commands on purpose: one
+# command for both would mix the features of the server and of the browser.
+# The cache keeps compiled dependencies between image builds.
+RUN --mount=type=cache,id=tfboost-gui-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=tfboost-gui-target,target=/src/target \
+    set -eu; \
+    cargo fetch --locked; \
+    cargo build --locked --release -p server & server=$!; \
+    cargo build --locked --profile wasm-release -p frontend \
+        --target wasm32-unknown-unknown --target-dir target/front & front=$!; \
+    wait $server; wait $front; \
+    mkdir -p /out/site/pkg; \
+    wasm-bindgen --target web --no-typescript --out-dir /out/site/pkg --out-name tfboost-gui \
+        target/front/wasm32-unknown-unknown/wasm-release/frontend.wasm; \
+    wasm-opt -Oz -o /out/site/pkg/tfboost-gui_bg.wasm /out/site/pkg/tfboost-gui_bg.wasm; \
+    cp style/main.css /out/site/pkg/tfboost-gui.css; \
+    cp -r public/. /out/site/; \
+    cp target/release/tfboost-gui /out/
+
+# ---- run -----------------------------------------------------------------------
+FROM ${TFBOOST_IMAGE}
+
+COPY --from=build /out/tfboost-gui /usr/local/bin/tfboost-gui
+COPY --from=build /out/site /opt/tfboost-gui
+
+ENV LEPTOS_OUTPUT_NAME=tfboost-gui \
+    LEPTOS_SITE_ROOT=/opt/tfboost-gui \
+    LEPTOS_SITE_ADDR=0.0.0.0:8430 \
+    LEPTOS_ENV=PROD \
+    TFBOOST_DATA_DIR=/data \
+    TFBOOST_EXAMPLES_DIR=/opt/TFBoost/examples \
+    TFBOOST_BIN_DIR=/opt/TFBoost/build
+
+EXPOSE 8430
+ENTRYPOINT ["/usr/local/bin/tfboost-gui"]
+CMD []

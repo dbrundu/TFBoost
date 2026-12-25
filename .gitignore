@@ -7,9 +7,9 @@ build/*
 Currents/*
 ToyDetector/Currents/*
 ToyDetector/Summed/*
-TFBoost_GUI_WSL/3Ddiamond/*
 Results/*
 docs/*
+!docs/gui/
 others/*
 dev/*
 .vscode/*

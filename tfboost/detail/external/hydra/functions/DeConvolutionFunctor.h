@@ -385,7 +385,7 @@ make_deconvolution( detail::BackendPolicy<BACKEND> const&, detail::FFTPolicy<T, 
 		T kmin, T kmax, unsigned nsamples=1024,	bool interpolate=true, bool power_up=true)
 {
 	return DeConvolutionFunctor<Functor, Kernel,
-			detail::BackendPolicy<BACKEND>, detail::FFTPolicy<T, FFT>, ArgType>(functor, kernel, kmin,  kmax, nsamples);
+			detail::BackendPolicy<BACKEND>, detail::FFTPolicy<T, FFT>, ArgType>(functor, kernel, kmin,  kmax, nsamples, interpolate, power_up);
 
 }
 

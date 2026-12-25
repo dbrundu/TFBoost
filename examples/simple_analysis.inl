@@ -93,7 +93,7 @@ int main(int argv, char** argc)
    * Hist Config parser 
    * --------------------------------------------*/
   libconf::Config Cfg;
-  Cfg.readFile("../examples/config.cfg");
+  tfboost::ReadConfiguration(Cfg, "../examples/config.cfg");
   const libconf::Setting& cfg_root  = Cfg.getRoot();
   
   TString TransferFunction        = (const char*) cfg_root["TransferFunction"];
@@ -181,7 +181,7 @@ int main(int argv, char** argc)
 
      TString tf_infile = (const char*) cfg_tf["TFFile"];
 
-     tfboost::ReadTF( tf_infile, Nskip, time_tf, current_tf, /*scaling*/1.0, /*double range?*/true);
+     tfboost::ReadTF( tf_infile, Nskip, time_tf, current_tf, max, c.dT);
   }
 
 
@@ -265,6 +265,7 @@ int main(int argv, char** argc)
       
       TObjArray *tokens = line.Tokenize( c.token.Data() );
       
+      SAFE_EXIT( c.column >= tokens->GetEntriesFast(), "In " << currentfilename << ": a line has no column " << c.column << ".")
       TString data_str  = ((TObjString*) tokens->At( c.column ) )->GetString();
       if(data_str == "0" && s==c.offset) continue; //--> to avoid misaligned TCoDe input files 
         

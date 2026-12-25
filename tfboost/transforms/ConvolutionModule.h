@@ -103,7 +103,7 @@ private:
     {
         if(fID == 5)
         {
-            auto kernel = hydra::make_spline<double>(fTimeTF, fCurrentTF);
+            auto kernel = tfboost::core::make_spline<double>(fTimeTF, fCurrentTF);
             if(kernelHist) tfboost::FillHistWithFunction( *kernelHist, kernel);
             if(sig)
             {
@@ -156,7 +156,7 @@ private:
         DevSignal_t amp_d(N);
         hydra::copy(sig->time(),      time_d);
         hydra::copy(sig->amplitude(), amp_d);
-        auto signal_d = hydra::make_spline<double>(time_d, amp_d);
+        auto signal_d = tfboost::core::make_spline<double>(time_d, amp_d);
 
         HostSignal_t out(N);
         tfboost::core::convolve( fft_backend, kernel, signal_d, out, 0.0, (N-1)*sig->dT(), N );

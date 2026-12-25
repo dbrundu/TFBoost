@@ -55,7 +55,7 @@ void ReadSimple(TString const& file, int column, Iterable& iterable, size_t cons
         line.ReadLine(myFile);
         
         while(myFile.good()) {
-            detail::PushBackTokens(line, " ", column, iterable);
+            detail::PushBackTokens(line, " ", column, file, iterable);
             line.ReadLine(myFile); }
         
         myFile.close();
@@ -86,7 +86,7 @@ void ReadSimple(TString const& file, ARRAY const& columns, const char* token, It
         line.ReadLine(myFile);
         
         while(myFile.good()) {
-            detail::PushBackTokens(line, token, columns, iterable_t, iterable_v);
+            detail::PushBackTokens(line, token, columns, file, iterable_t, iterable_v);
             line.ReadLine(myFile); }
         
         myFile.close();
@@ -102,7 +102,8 @@ void ReadSimple(TString const& file, ARRAY const& columns, const char* token, It
  * Read a transfer function from a file.
  * The format must be two columns separated by spaces
  * containing time and the transfer function response.
- * Fill the two correponfing containers.
+ * Add it to the two corresponding containers, which should be empty,
+ * followed by zeros at steps of dT0 until tmax.
  */
 template<typename Iterable>
 void ReadTF(TString const& file, 
@@ -123,13 +124,15 @@ void ReadTF(TString const& file,
         
         SAFE_EXIT(!myFile.is_open(), "In ReadTF(): Input file cannot be open.")
         
-        for(size_t i=0; i<(size_t)Nlinestoskip+2; ++i) line.ReadLine(myFile);
+        for(size_t i=0; i<(size_t)Nlinestoskip+1; ++i) line.ReadLine(myFile);
         
         while(myFile.good()) {
-            detail::PushBackTokens(line, " ", columns, iterable_t_temp, iterable_V_temp);
+            detail::PushBackTokens(line, " ", columns, file, iterable_t_temp, iterable_V_temp);
             line.ReadLine(myFile); }
             
         myFile.close();
+
+        SAFE_EXIT(iterable_t_temp.size() < 2, "In ReadTF(): " << file << " has fewer than 2 points.")
         
         if(scale!=1.0) 
             for(auto& x : iterable_V_temp) x *= scale;

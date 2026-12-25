@@ -38,6 +38,21 @@ namespace tfboost
     namespace detail
     {
 
+        /*
+         * The number in a column (from 0) of a line split into tokens. A line that
+         * is too short ends the program with a message: the file name is part of it.
+         */
+        inline double ReadColumn(TObjArray const &tokens, int column, TString const &file)
+        {
+            const int Ncolumns = tokens.GetEntriesFast();
+
+            SAFE_EXIT(column < 0 || column >= Ncolumns,
+                      "In " << file << ": column " << column << " was requested (from 0), but a line has "
+                            << Ncolumns << " column(s). Check the column, the token and the lines to skip.")
+
+            return atof(((TObjString *)tokens.At(column))->GetString());
+        }
+
         inline void PushBack_helper(std::vector<double> &data) {}
 
         template <typename Iterable, typename... Iterables>
@@ -59,26 +74,16 @@ namespace tfboost
         PushBackTokens(TString const &line,
                        TString const &token,
                        std::array<int, N> const &columns,
+                       TString const &file,
                        Iterables &...args)
         {
             TObjArray *tokens = line.Tokenize(token.Data());
-
-            size_t Ncolumns = tokens->GetEntriesFast();
-
-            SAFE_EXIT(Ncolumns < N, "No sufficient columns in file. Exit.")
-
-            for (auto k : columns)
-            {
-                SAFE_EXIT(Ncolumns < (size_t)k, "Requested to read a column not present in file. Exit.")
-            }
 
             std::vector<double> data(N);
 
             for (size_t i = 0; i < N; ++i)
             {
-                int col = columns[i];
-                TString data_str = ((TObjString *)tokens->At(col))->GetString();
-                data[i] = atof(data_str);
+                data[i] = ReadColumn(*tokens, columns[i], file);
             }
 
             std::reverse(data.begin(), data.end());
@@ -95,17 +100,12 @@ namespace tfboost
         PushBackTokens(TString const &line,
                        TString const &token,
                        int const &column,
+                       TString const &file,
                        Iterable &arg)
         {
             TObjArray *tokens = line.Tokenize(token.Data());
 
-            size_t Ncolumns = tokens->GetEntriesFast();
-
-            SAFE_EXIT(Ncolumns < 1, "No sufficient columns in file. Exit.")
-            SAFE_EXIT(Ncolumns < (size_t)column, "Requested to read a column not present in file. Exit.")
-
-            TString data_str = ((TObjString *)tokens->At(column))->GetString();
-            double data = atof(data_str);
+            double data = ReadColumn(*tokens, column, file);
 
             arg.push_back(data);
 

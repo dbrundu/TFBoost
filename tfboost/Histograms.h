@@ -107,8 +107,10 @@ class HistogramsManager {
                     histograms[key] -> Fill ( measures[key] );
             }
 
-            hist_TOTvsTOA  -> Fill( measures[_tot], measures[_toa_le] );
-            hist_TOTvsVmax -> Fill( measures[_tot], measures[_vpeak]  );
+            if(measures[_tot]>-1.0 && measures[_toa_le]>-1.0)
+                hist_TOTvsTOA  -> Fill( measures[_tot], measures[_toa_le] );
+            if(measures[_tot]>-1.0 && measures[_vpeak]>-1.0)
+                hist_TOTvsVmax -> Fill( measures[_tot], measures[_vpeak]  );
         }
 
 
@@ -123,14 +125,15 @@ class HistogramsManager {
 
 
         inline void FillRMSNoise( double rms_noise){
-            hist_rms_noise->Fill(rms_noise);
+            if(rms_noise > -1.0) hist_rms_noise->Fill(rms_noise);
         }
 
 
         inline void FillJitter( double jitter_cfd, double jitter_le, double jitter_rm){
-            hist_JitterCFD->Fill(jitter_cfd);
-            hist_JitterLE ->Fill(jitter_le);
-            hist_JitterRM ->Fill(jitter_rm);
+            // NaN: one of the two times was not measured
+            if(!std::isnan(jitter_cfd)) hist_JitterCFD->Fill(jitter_cfd);
+            if(!std::isnan(jitter_le))  hist_JitterLE ->Fill(jitter_le);
+            if(!std::isnan(jitter_rm))  hist_JitterRM ->Fill(jitter_rm);
         }
 
 

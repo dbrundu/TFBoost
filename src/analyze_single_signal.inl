@@ -106,6 +106,7 @@
 #include <tfboost/functions/ButterworthFilter.h>
 #include <tfboost/core/Convolution.h>
 #include <tfboost/core/Noise.h>
+#include <tfboost/ConfigParser.h>
 #include <tfboost/InputOutput.h>
 #include <tfboost/Algorithms.h>
 #include <tfboost/core/Digitization.h>
@@ -128,7 +129,7 @@ int main(int argv, char** argc)
    * --------------------------------------------*/
  
   libconf::Config Cfg;
-  Cfg.readFile("../etc/singlesignal.cfg");
+  tfboost::ReadConfiguration(Cfg, "../etc/singlesignal.cfg");
   const libconf::Setting& cfg_root  = Cfg.getRoot();
 
   const TString InputFile    = (const char*) cfg_root["InputFile"]; 
@@ -160,8 +161,8 @@ int main(int argv, char** argc)
 
   double centroid = tfboost::algo::TimeCentroid(voltage, time);
   std::cout << "Time centroid: " << centroid << std::endl;
-  std::cout << "Time LE      : " << time[idx] << std::endl;
-  std::cout << "Time CFD     : " << time[TOA_CFD] << std::endl;
+  std::cout << "Time LE      : " << tfboost::algo::ValueAt(time, idx) << std::endl;
+  std::cout << "Time CFD     : " << tfboost::algo::ValueAt(time, TOA_CFD) << std::endl;
 
   
   

@@ -9,3 +9,9 @@ HANDOFF.md
 CLAUDE.md
 .Rhistory
 .vscode
+# Runtime data, papers and the GUI (built from its own context) are not
+# needed to compile the C++ programs.
+data
+paper
+main.pdf
+gui

@@ -35,6 +35,7 @@
 #include <tfboost/Types.h>
 #include <tfboost/Utils.h>
 #include <tfboost/ConfigParser.h>
+#include <tfboost/InputOutput.h>
 #include <tfboost/core/Signal.h>
 
 
@@ -97,9 +98,7 @@ public:
 
             TObjArray *tokens = line.Tokenize( fC.token.Data() );
 
-            TString data_str  = ((TObjString*) tokens->At( fC.column ) )->GetString();
-
-            double data = scale*landau*atof(data_str);
+            double data = scale*landau*tfboost::detail::ReadColumn( *tokens, fC.column, filename );
 
             time.push_back( s * fC.dT);
             current.push_back(data);

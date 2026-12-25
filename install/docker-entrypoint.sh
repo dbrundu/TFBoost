@@ -14,7 +14,6 @@
 #   TFB_OUTPUT   output directory             (default: /data/results)
 #
 # Special first-argument modes:
-#   gui           launch the Tkinter GUI (needs an X server; see start.sh)
 #   shell / bash  drop into an interactive shell
 #
 # Examples:
@@ -31,13 +30,8 @@ BUILD_DIR="${TFB_HOME}/build"
 # --- argument handling --------------------------------------------------------
 case "${1:-}" in
     bash|sh|shell)        exec /bin/bash ;;
-    gui)
-        # The GUI writes ../etc/*.cfg and launches ../build binaries relative to
-        # its own directory, so it must run from ${TFB_HOME}/gui.
-        cd "${TFB_HOME}/gui"
-        exec python3 TFBoostGui.py ;;
     help|-h|--help)
-        sed -n '3,33p' "$0"
+        sed -n '3,23p' "$0"
         exit 0 ;;
     "" )                  : ;;                      # use TFB_TARGET / default
     -* )                  : ;;                      # leading flag: leave for binary
@@ -79,10 +73,6 @@ if [[ -n "${TFB_INPUT:-}" ]]; then
 fi
 
 # --- output: always land in the mounted volume by default ---------------------
-# Pre-create the plots/ and data/ subdirs: TFBoost's CreateDirectories() builds
-# paths relative to the CWD (it drops a leading '/'), so it cannot create these
-# under an absolute OutputDirectory. Making them here lets the absolute-path
-# writes (SaveConvToFile, histograms) succeed.
 mkdir -p "${TFB_OUTPUT}/plots" "${TFB_OUTPUT}/data"
 sed -i -E "s#^[[:space:]]*OutputDirectory[[:space:]]*=.*#OutputDirectory = \"${TFB_OUTPUT%/}/\";#" "${LIVE_CFG}"
 

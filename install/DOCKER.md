@@ -52,8 +52,10 @@ podman run --rm -v "$PWD/data:/data" tfboost
 # Point at an arbitrary input directory inside the mount:
 podman run --rm -v "$PWD/data:/data" -e TFB_INPUT=/data/signals tfboost
 
-# Run a different target:
-podman run --rm -v "$PWD/data:/data" tfboost deconvolution_tbb
+# Run a different target. It needs its own configuration, with the paths as seen
+# in the container (/data/...); start from etc/deconvolution.cfg:
+podman run --rm -v "$PWD/data:/data" \
+    -v "$PWD/my.cfg:/opt/TFBoost/etc/deconvolution.cfg:ro" tfboost deconvolution_tbb
 
 # Use your own config file (mounted in):
 podman run --rm -v "$PWD/data:/data" -e TFB_CONFIG=/data/my.cfg tfboost
@@ -62,50 +64,11 @@ podman run --rm -v "$PWD/data:/data" -e TFB_CONFIG=/data/my.cfg tfboost
 podman run --rm -it -v "$PWD/data:/data" tfboost shell
 ```
 
-### Launching the GUI from the container
+### The GUI
 
-The image also carries the Python/Tk front-end. **`./start.sh` is the easy path**
-— it detects the runtime, builds the image and wires up X11 for you. To do it by
-hand, the container needs both the X socket and an authorization cookie. Passing
-the socket alone gives *"Authorization required, but no authorization protocol
-specified"*, because the X server wants a cookie. The portable fix is to export
-an Xauthority entry with a wildcard hostname:
-
-```bash
-# Build a cookie the container can use (wildcard hostname => matches inside it):
-XAUTH=$(mktemp)
-xauth nlist "$DISPLAY" | sed -e 's/^..../ffff/' | xauth -f "$XAUTH" nmerge -
-chmod 644 "$XAUTH"
-
-podman run --rm \
-    -e DISPLAY \
-    -e XAUTHORITY=/tmp/.Xauthority \
-    -v "$XAUTH:/tmp/.Xauthority:ro" \
-    -v /tmp/.X11-unix:/tmp/.X11-unix \
-    --security-opt label=disable \
-    -v "$PWD/data:/data" \
-    tfboost gui
-
-rm -f "$XAUTH"
-```
-
-Notes / troubleshooting:
-- The `sed 's/^..../ffff/'` rewrites the cookie's address family to *FamilyWild*,
-  so it authenticates regardless of the hostname the container presents — this is
-  what fixes the "Authorization required" error.
-- `--security-opt label=disable` lets a rootless-podman container reach the X
-  socket and the mounted cookie on SELinux systems (Fedora); on Docker/non-SELinux
-  it is a harmless no-op.
-- On Wayland this uses XWayland (the `/tmp/.X11-unix` socket), which works for
-  Tkinter. If windows still do not appear, check `echo $DISPLAY` is set on the host.
-- **Window too small / cramped on a HiDPI or fractionally-scaled display?** The
-  GUI has a fixed-pixel layout designed for ~96 dpi, and XWayland reports a fake
-  96 dpi so nothing auto-scales. Pass `-e TFB_UI_SCALE=1.5` (or `1.25`, `2.0`, …)
-  to scale the whole UI — window, widgets and fonts — uniformly. `start.sh` sets
-  this automatically from your largest configured monitor scale
-  (`~/.config/monitors.xml`); override with `TFB_UI_SCALE=1.25 ./start.sh`.
-- `./start.sh` does all of the above automatically (X11 auth + UI scaling, with
-  `xhost +local:` as an extra fallback) — prefer it.
+The GUI is a second, small image on top of this one. `./start.sh --gui` builds
+both and serves it at <http://127.0.0.1:8430>. To do it by hand, or to run it as
+a service, see [docs/gui/DEPLOYMENT.md](../docs/gui/DEPLOYMENT.md).
 
 ### Runtime environment variables
 
@@ -118,7 +81,7 @@ Notes / troubleshooting:
 
 The entrypoint rewrites `InputDirectory` / `OutputDirectory` in the active
 `configuration.cfg` (the file `analysis_tbb` reads). Other targets read their own
-`etc/*.cfg`; for those, supply paths via `TFB_CONFIG` or mount an edited `etc/`.
+`etc/*.cfg`; for those, mount your file over it, as above, or use the GUI.
 
 With no `/data` mount and no overrides the image still runs end-to-end against
 the bundled `examples/input_files`, writing to `/data/results` inside the

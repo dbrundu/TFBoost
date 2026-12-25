@@ -29,6 +29,7 @@
 #define TFBOOST_GENERAL_UTILS_H_
 
 #include <sys/stat.h>   // mkdir, used by CreateDirectories
+#include <cstdlib>
 
 /*------------------------------------------------------/
  *  Definition for message formatting
@@ -66,7 +67,7 @@ if(flag){\
 #define SAFE_EXIT(x, message)\
     if(x) {\
         std::cout<< "\033[1;33m[EXIT:] \033[0m" << message << "\n";\
-        std::exit(0);\
+        std::exit(EXIT_FAILURE);\
     }
 
 #define PRINT_ELEMENTS(n, elements)\
@@ -270,7 +271,7 @@ void CreateDirectories(TString path)
     TObjArray *tokens = path.Tokenize("/");
     TIter next(tokens);
     TObjString* element;
-    TString dir = "";
+    TString dir = path.BeginsWith("/") ? "/" : "";
     while( element = (TObjString*) next() ) {
         dir =  dir + TString(element->GetString()) + "/";
         mkdir( dir.Data() ,S_IRUSR | S_IWUSR | S_IXUSR | S_IRGRP | S_IROTH);

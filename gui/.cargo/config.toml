@@ -1,0 +1,5 @@
+# Leptos type-erases component views, which keeps the WASM bundle small. Set
+# here so cargo-leptos and plain cargo use the same flags and never rebuild
+# each other's work (`disable-erase-components = true` in Cargo.toml).
+[build]
+rustflags = ["--cfg", "erase_components"]

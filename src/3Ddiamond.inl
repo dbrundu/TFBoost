@@ -120,6 +120,7 @@
 #include <tfboost/functions/ButterworthFilter.h>
 #include <tfboost/core/Convolution.h>
 #include <tfboost/core/Noise.h>
+#include <tfboost/ConfigParser.h>
 #include <tfboost/InputOutput.h>
 #include <tfboost/Algorithms.h>
 #include <tfboost/core/Digitization.h>
@@ -142,7 +143,7 @@ int main(int argv, char** argc)
    * --------------------------------------------*/
  
   libconf::Config Cfg;
-  Cfg.readFile("../etc/3Ddiamond.cfg");
+  tfboost::ReadConfiguration(Cfg, "../etc/3Ddiamond.cfg");
   const libconf::Setting& cfg_root  = Cfg.getRoot();
   
   const bool Convolution         = (bool) cfg_root["Convolution"];
@@ -183,12 +184,9 @@ int main(int argv, char** argc)
   const double max_kernel  =  0.5*(max-min);
 
 
-  tfboost::CreateDirectories( "3Ddiamond");
-  tfboost::CreateDirectories( "3Ddiamond/H3D_TF");
-  tfboost::CreateDirectories( "3Ddiamond/H3D_Currents");
-  tfboost::CreateDirectories( "3Ddiamond/H3D_Currents/data_arbitrary");
-  tfboost::CreateDirectories( "3Ddiamond/H3D_Currents/data_arbitrary/Currents");
-  tfboost::CreateDirectories( "3Ddiamond/H3D_Currents/data_NOT_arbitrary");
+  tfboost::CreateDirectories( OutputDirectory + "/H3D_TF");
+  tfboost::CreateDirectories( OutputDirectory + "/H3D_Currents/data_NOT_arbitrary");
+  tfboost::CreateDirectories( SumDirectory + "/Currents");
 
   bool CurrentSum= false;
 
@@ -221,13 +219,10 @@ int main(int argv, char** argc)
         
     TObjArray *tokens = zline.Tokenize( token );
     
-    TString timez_str  = ((TObjString*) tokens->At( columnT ) )->GetString();
-    TString zin_str    = ((TObjString*) tokens->At( columnI ) )->GetString();
-    
-    double data0 = atof(timez_str);
+    double data0 = tfboost::detail::ReadColumn(*tokens, columnT, ZinFile);
     ztime.push_back(data0);
 
-    double data1 = atof(zin_str);
+    double data1 = tfboost::detail::ReadColumn(*tokens, columnI, ZinFile);
     zin.push_back(data1);
 
     //zin_o<<data0<<" "<<data1<<std::endl;
@@ -235,11 +230,13 @@ int main(int argv, char** argc)
   }
 
   myFileZin.close();
+  SAFE_EXIT( zin.empty() , "No samples found in " << ZinFile << ".")
 
   tfboost::core::time_digitize( zin, ztime, dT, max, engine, false);  
   hydra::device::vector<double> Vzin( Nsamples);
-  ztime[Nsamples-1]=dT*(Nsamples);
-  zin[Nsamples-1]=zin[Nsamples-2];
+  // time_digitize leaves fewer than Nsamples points: repeat the last one
+  zin.resize(Nsamples, zin.back());
+  ztime.resize(Nsamples);
   
    int offset=0;
 
@@ -322,9 +319,9 @@ int main(int argv, char** argc)
     auto Hn_out =  fft_N.GetOutputData();
     auto Hp_out =  fft_P.GetOutputData();
 
-    HostSignal_t ztime2;      ztime2.reserve(Nsamples);
-    HostSignal_t Hn2;            Hn2.reserve(Nsamples);
-    HostSignal_t Hp2;            Hp2.reserve(Nsamples);
+    HostSignal_t ztime2(Nsamples);
+    HostSignal_t Hn2(Nsamples);
+    HostSignal_t Hp2(Nsamples);
 
     for(int i=0; i<Nsamples; i++){  
     
@@ -348,7 +345,7 @@ int main(int argv, char** argc)
     
     //insert delay in transfer function to help spline
     int del=500;
-    for(int i=Nsamples; i>0; i--){
+    for(int i=Nsamples-1; i>0; i--){
     if(i>=del){
     Hn2[i]=Hn2[i-del];
     Hp2[i]=Hp2[i-del];
@@ -362,8 +359,8 @@ int main(int argv, char** argc)
     Hn2[0]=0.;
     Hp2[0]=0.;
 
-    HostSignal_t Hn3;            Hn3.reserve(Nsamples);
-    HostSignal_t Hp3;            Hp3.reserve(Nsamples);
+    HostSignal_t Hn3(Nsamples);
+    HostSignal_t Hp3(Nsamples);
 
     // do linear interpolation to come back to the right timestep inserting values between samples
     for(int i=0; i<Nsamples/2; i++){  
@@ -441,13 +438,9 @@ int main(int argv, char** argc)
    * just save the transfer functions
    * --------------------------------------------*/
  if(!ArbTracks){
-  hydra::host::vector<double>  Time;
-  hydra::host::vector<double>  Rm_n;
-  hydra::host::vector<double>  Rm_p;
-    
-  Time.reserve(Nsamples);
-  Rm_n.reserve(Nsamples);
-  Rm_p.reserve(Nsamples);
+  hydra::host::vector<double>  Time(Nsamples, 0.0);
+  hydra::host::vector<double>  Rm_n(Nsamples, 0.0);
+  hydra::host::vector<double>  Rm_p(Nsamples, 0.0);
 
  
   for (int j=1; j<= Ndz; j++){
@@ -468,8 +461,7 @@ int main(int argv, char** argc)
   
   if(Rn==Rp){
   // final array of total transimpendance
-  hydra::host::vector<double>  RM;
-  RM.reserve(Nsamples);
+  hydra::host::vector<double>  RM(Nsamples, 0.0);
 
   std::ofstream outdata( OutputDirectory + "/H3D_TF/3Ddiamond.txt" ); 
 
@@ -502,11 +494,8 @@ int main(int argv, char** argc)
   std::ofstream outdata1( OutputDirectory + "/H3D_TF/3Ddiamond_Rn.txt" ); 
   std::ofstream outdata2( OutputDirectory + "/H3D_TF/3Ddiamond_Rp.txt" ); 
 
-  hydra::host::vector<double>  RMn;
-  RMn.reserve(Nsamples);
-
-  hydra::host::vector<double>  RMp;
-  RMp.reserve(Nsamples);
+  hydra::host::vector<double>  RMn(Nsamples, 0.0);
+  hydra::host::vector<double>  RMp(Nsamples, 0.0);
 
   for(int i=0; i< Nsamples; i++){
     
@@ -561,20 +550,27 @@ int main(int argv, char** argc)
   HostSignal_t time_tfp;
   HostSignal_t current_tfp;
 
-  HostSignal_t delta_time;
-  HostSignal_t delta_val;
-
-  auto kernel1 = hydra::make_spline<double>(time_tfn, current_tfn );
-  auto kernel2 = hydra::make_spline<double>(time_tfn, current_tfn );
-
   size_t INDEX = 0;  
 
 
     if(ArbTracks){
 
+    // Below 500 ohm the electrode is taken as ideal: its transfer function is a
+    // delta function. The delta is at sample 1000 because Hn(z) and Hp(z) start
+    // there too (see 'del' above: 500 steps, each of 2 dT), so that the currents
+    // of all the steps stay aligned when they are added.
+    const size_t delta_delay = 1000;
+    SAFE_EXIT( Nsamples <= delta_delay , "In 3Ddiamond.inl: Nsamples must be greater than 1000. ")
+
+    HostSignal_t delta_time(Nsamples);
+    HostSignal_t delta_val(Nsamples, 0.0);
+    for(size_t i=0; i<Nsamples; i++) delta_time[i] = i*dT;
+    delta_val[delta_delay] = 1.0;
+
+    auto kernelD = tfboost::core::make_spline<double>(delta_time, delta_val );
+
     for(int nz=1; nz<=Ndz; nz++){
 
-    TString tf_delta = "../examples/conv_input_files/delta.txt";
     TString tf_infile1 = OutputDirectory + "/H3D_TF/Hnz";
     TString tf_infile2 = OutputDirectory + "/H3D_TF/Hpz";
 
@@ -587,17 +583,18 @@ int main(int argv, char** argc)
     double RN= Rn*(nz-0.5)/Ndz;  
     double RP= Rp*(Ndz+0.5-nz)/Ndz; 
 
-    std::cout<<"read Delta Function path="<< tf_delta.Data() << std::endl;     
-    tfboost::ReadTF( tf_delta, Nskip, delta_time, delta_val, /*scaling*/1.0, /*double range?*/true);
-    auto kernelD = hydra::make_spline<double>(delta_time, delta_val );
+    // ReadTF adds to its vectors: without this, the transfer functions of the
+    // previous steps would stay in front of the ones of this step
+    time_tfn.clear(); current_tfn.clear();
+    time_tfp.clear(); current_tfp.clear();
 
     std::cout<<"read Trasfer functions Hnz path="<< tf_infile1.Data() << std::endl;     
-    tfboost::ReadTF( tf_infile1, Nskip, time_tfn, current_tfn, /*scaling*/1.0, /*double range?*/true);
-    auto kernel1 = hydra::make_spline<double>(time_tfn, current_tfn );
+    tfboost::ReadTF( tf_infile1, Nskip, time_tfn, current_tfn, max, dT);
+    auto kernel1 = tfboost::core::make_spline<double>(time_tfn, current_tfn );
 
     std::cout<<"read Trasfer functions Hpz path="<< tf_infile2.Data() << std::endl;
-    tfboost::ReadTF( tf_infile2, Nskip, time_tfp, current_tfp, /*scaling*/1.0, /*double range?*/true);
-    auto kernel2 = hydra::make_spline<double>(time_tfp, current_tfp );
+    tfboost::ReadTF( tf_infile2, Nskip, time_tfp, current_tfp, max, dT);
+    auto kernel2 = tfboost::core::make_spline<double>(time_tfp, current_tfp );
 
     for(int f=1; f<=NTracks; f++){
 
@@ -643,20 +640,15 @@ int main(int argv, char** argc)
       
       TObjArray *tokens = line.Tokenize( token );
       
-      TString time_str  = ((TObjString*) tokens->At( columnT ) )->GetString();
-      TString curr_str  = ((TObjString*) tokens->At( columnI ) )->GetString();
       
       time.push_back( s * dT);
 
-      double data = atof(curr_str);
+      double data = tfboost::detail::ReadColumn(*tokens, columnI, currentfilename);
       current.push_back(data);
 
       if(ArbTracks || Rn!=Rp){
-      TString curr_e_str  = ((TObjString*) tokens->At( columnIe ) )->GetString();
-      TString curr_h_str  = ((TObjString*) tokens->At( columnIh ) )->GetString();
-
-      double data_e = atof(curr_e_str);
-      double data_h = atof(curr_h_str);
+      double data_e = tfboost::detail::ReadColumn(*tokens, columnIe, currentfilename);
+      double data_h = tfboost::detail::ReadColumn(*tokens, columnIh, currentfilename);
       current_e.push_back(data_e);
       current_h.push_back(data_h);
 
@@ -702,15 +694,15 @@ int main(int argv, char** argc)
  /*     HostSignal_t conv_delta_n(Nsamples);
      HostSignal_t conv_delta_p(Nsamples); */
 
-     auto signal_e = hydra::make_spline<double>(time, current_e );
-     auto signal_h = hydra::make_spline<double>(time, current_h ); 
+     auto signal_e = tfboost::core::make_spline<double>(time, current_e );
+     auto signal_h = tfboost::core::make_spline<double>(time, current_h ); 
 
   /*   //convolution with delta to round corners
      tfboost::core::convolve(fft_backend, kernelD, signal_e, conv_delta_n, min, max, Nsamples);
      tfboost::core::convolve(fft_backend, kernelD, signal_h, conv_delta_p, min, max, Nsamples);
    
-    auto delta_e = hydra::make_spline<double>(time, conv_delta_n );
-    auto delta_h = hydra::make_spline<double>(time, conv_delta_p );
+    auto delta_e = tfboost::core::make_spline<double>(time, conv_delta_n );
+    auto delta_h = tfboost::core::make_spline<double>(time, conv_delta_p );
 
     //convolution after delta
     tfboost::core::convolve(fft_backend, kernel1, delta_e, conv_data_n, min, max, Nsamples);
@@ -744,8 +736,9 @@ int main(int argv, char** argc)
      Qint2h+= conv_data_p[i];
      }
 
-     double ke=Qint1e/Qint2e;
-     double kh=Qint1h/Qint2h;
+     // a track can leave no charge in a step: 0/0 would make the sum NaN
+     double ke= Qint2e!=0.0 ? Qint1e/Qint2e : 1.0;
+     double kh= Qint2h!=0.0 ? Qint1h/Qint2h : 1.0;
 
      for (int i=0; i<Nsamples; i++){      
      conv_data_n[i]=ke*conv_data_n[i];
@@ -782,8 +775,7 @@ int main(int argv, char** argc)
     if(Rn==Rp){
     tf_infile1 += "3Ddiamond.txt";
     std::cout<<"Trasfer functions H(s) path="<< tf_infile1.Data() << std::endl;     
-    tfboost::ReadTF( tf_infile1, Nskip, time_tfn, current_tfn, /*scaling*/1.0, /*double range?*/true);
-    auto kernel1 = hydra::make_spline<double>(time_tfn, current_tfn );
+    tfboost::ReadTF( tf_infile1, Nskip, time_tfn, current_tfn, max, dT);
     }
     
     //preload transfer functions
@@ -792,12 +784,10 @@ int main(int argv, char** argc)
     tf_infile2 += "3Ddiamond_Rp.txt";
 
     std::cout<<"Trasfer functions H(s)_Rn path="<< tf_infile1.Data() << std::endl;     
-    tfboost::ReadTF( tf_infile1, Nskip, time_tfn, current_tfn, /*scaling*/1.0, /*double range?*/true);
-    auto kernel1 = hydra::make_spline<double>(time_tfn, current_tfn );
+    tfboost::ReadTF( tf_infile1, Nskip, time_tfn, current_tfn, max, dT);
 
     std::cout<<"Trasfer functions H(s)_Rp path="<< tf_infile2.Data() << std::endl;
-    tfboost::ReadTF( tf_infile2, Nskip, time_tfp, current_tfp, /*scaling*/1.0, /*double range?*/true);
-    auto kernel2 = hydra::make_spline<double>(time_tfp, current_tfp );
+    tfboost::ReadTF( tf_infile2, Nskip, time_tfp, current_tfp, max, dT);
     }
           
       /* ----------------------------------------------
@@ -838,20 +828,15 @@ int main(int argv, char** argc)
         
         TObjArray *tokens = line.Tokenize( token );
         
-        TString time_str  = ((TObjString*) tokens->At( columnT ) )->GetString();
-        TString curr_str  = ((TObjString*) tokens->At( columnI ) )->GetString();
         
         time.push_back( s * dT);
 
-        double data = atof(curr_str);
+        double data = tfboost::detail::ReadColumn(*tokens, columnI, currentfilename);
         current.push_back(data);
 
         if(ArbTracks || Rn!=Rp){
-        TString curr_e_str  = ((TObjString*) tokens->At( columnIe ) )->GetString();
-        TString curr_h_str  = ((TObjString*) tokens->At( columnIh ) )->GetString();
-
-        double data_e = atof(curr_e_str);
-        double data_h = atof(curr_h_str);
+        double data_e = tfboost::detail::ReadColumn(*tokens, columnIe, currentfilename);
+        double data_h = tfboost::detail::ReadColumn(*tokens, columnIh, currentfilename);
         current_e.push_back(data_e);
         current_h.push_back(data_h);
 
@@ -897,11 +882,11 @@ int main(int argv, char** argc)
   HostSignal_t conv_data_e(Nsamples);
   HostSignal_t conv_data_h(Nsamples);
 
-  auto signal_e = hydra::make_spline<double>(time, current_e );
-  auto signal_h = hydra::make_spline<double>(time, current_h ); 
+  auto signal_e = tfboost::core::make_spline<double>(time, current_e );
+  auto signal_h = tfboost::core::make_spline<double>(time, current_h ); 
 
-  auto kernel1 = hydra::make_spline<double>(time_tfn, current_tfn );
-  auto kernel2 = hydra::make_spline<double>(time_tfn, current_tfn );
+  auto kernel1 = tfboost::core::make_spline<double>(time_tfn, current_tfn );
+  auto kernel2 = tfboost::core::make_spline<double>(time_tfp, current_tfp );
 
   tfboost::core::convolve(fft_backend, kernel1, signal_e, conv_data_e, min, max, Nsamples);
   tfboost::core::convolve(fft_backend, kernel2, signal_h, conv_data_h, min, max, Nsamples);
@@ -921,8 +906,8 @@ int main(int argv, char** argc)
 
   HostSignal_t conv_data(Nsamples);
 
-  auto signal = hydra::make_spline<double>(time, current);
-  auto kernel1 = hydra::make_spline<double>(time_tfn, current_tfn );
+  auto signal = tfboost::core::make_spline<double>(time, current);
+  auto kernel1 = tfboost::core::make_spline<double>(time_tfn, current_tfn );
 
   tfboost::core::convolve(fft_backend, kernel1, signal, conv_data, min, max, Nsamples);
 
@@ -947,13 +932,9 @@ int main(int argv, char** argc)
 
   for (int i=1; i<=NTracks; i++){
 
-    HostSignal_t time;     time.reserve(Nsamples);
-    HostSignal_t current;  current.reserve(Nsamples);
+    HostSignal_t time(Nsamples, 0.0);
+    HostSignal_t current(Nsamples, 0.0);
     double Q=0;
-
-    for(int i=0; i<Nsamples; i++){
-     current[i]=0;
-    }
 
     for(int nz=1; nz<=Ndz; nz++){
 

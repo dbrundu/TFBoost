@@ -70,10 +70,11 @@ inline void add_simulated_noise(HostSignal_t& data_h,
 
     hydra::fill_random(noise_d , gauss, rng_seed );
 
+    // also needed below, to filter the white noise
+    hydra::copy(noise_d , noise_h);
+
     if(userednoise)
     {
-        hydra::copy(noise_d , noise_h);
-
         HostSignal_t noise_h_final(N);
         noise_h_final[0] = noise_h[0];
 
@@ -91,7 +92,7 @@ inline void add_simulated_noise(HostSignal_t& data_h,
        for(size_t i=0; i<N; ++i) time_temp[i] = i*c.dT;
 
        auto flt        = tfboost::ButterworthFilter<double>( c.LowPassFrequency, c.LowPassOrder, c.dT);
-       auto conv_temp  = hydra::make_spline<double>(time_temp, noise_h);
+       auto conv_temp  = tfboost::core::make_spline<double>(time_temp, noise_h);
 
        tfboost::core::convolve(hydra::fft::fftw_f64, flt, conv_temp, noise_h, 0, (N-1)*c.dT, N);
        hydra::copy(noise_h , noise_d);
@@ -140,7 +141,7 @@ inline void add_noise_samples(SIGNAL& signal, NOISE const& noise,  tfboost::Conf
         for(size_t i=0; i<noise_N; ++i) time_temp[i] = i*c.dT;
 
         auto flt        = tfboost::ButterworthFilter<double>( c.LowPassFrequency, c.LowPassOrder, c.dT);
-        auto conv_temp  = hydra::make_spline<double>(time_temp, noise_h);
+        auto conv_temp  = tfboost::core::make_spline<double>(time_temp, noise_h);
 
         tfboost::core::convolve(hydra::fft::fftw_f64, flt, conv_temp, noise_h, 0, (noise_N-1)*c.dT, noise_N);
         hydra::copy(noise_h , noise_d);

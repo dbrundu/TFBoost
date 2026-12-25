@@ -56,6 +56,7 @@
 #include <hydra/functions/ConvolutionFunctor.h>
 
 #include <tfboost/Utils.h>
+#include <tfboost/core/Spline.h>
 #include <tfboost/detail/external/hydra/DeConvolution.h>
 #include <tfboost/detail/external/hydra/functions/DeConvolutionFunctor.h>
 
@@ -79,13 +80,23 @@ inline void convolve(FFT_BACKEND fft_backend,
 {
         SAFE_EXIT( data.size() != N, "In tfboost::core::convolve(): wrong size of data container.")
 
-        auto convolution = hydra::make_convolution<double>(  hydra::device::sys,  fft_backend, signal, kernel, min, max,  N, true, true );
+        // hydra::convolute() writes one value more than the size of its output, so
+        // hydra::make_convolution(), whose buffer has just N, corrupts the memory
+        // after it. It also rounds N up to a power of two while keeping [min, max],
+        // which changes the time step of the result. Hence the call to convolute()
+        // itself, with exactly N points and a buffer that has room for the extra one.
+        typename FFT_BACKEND::device_backend_type fft_system;
 
-        auto conv_data    = hydra::make_range(convolution.GetDeviceData(), convolution.GetDeviceData()+N);
+        auto buffer = hydra_thrust::get_temporary_buffer<double>(fft_system, N+1);
+        SAFE_EXIT( size_t(buffer.second) < N+1, "In tfboost::core::convolve(): not enough memory.")
+
+        auto conv_data = hydra::make_range(buffer.first, buffer.first+N);
+
+        hydra::convolute(fft_system, fft_backend, signal, kernel, min, max, conv_data, /*power_up*/false);
 
         hydra::copy(conv_data, data);
 
-        convolution.Dispose();
+        hydra_thrust::return_temporary_buffer(fft_system, buffer.first, buffer.second);
 }
 
 
@@ -104,7 +115,7 @@ inline void deconvolve(FFT_BACKEND fft_backend,
 {
         SAFE_EXIT( data.size() != N, "In tfboost::core::deconvolve(): wrong size of data container.")
 
-        auto deconvolution = hydra::make_deconvolution<double>(  hydra::device::sys,  fft_backend, signal, conv, min, max,  N, true, true );
+        auto deconvolution = hydra::make_deconvolution<double>(  hydra::device::sys,  fft_backend, signal, conv, min, max,  N, /*interpolate*/true, /*power_up*/false );
 
         auto conv_data    = hydra::make_range(deconvolution.GetDeviceData(), deconvolution.GetDeviceData()+N);
 

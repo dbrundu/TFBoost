@@ -156,7 +156,7 @@ inline AnalysisApplication& AnalysisApplication::initialize()
 
 inline AnalysisApplication& AnalysisApplication::read_configuration(std::string const& cfg_path)
 {
-    fCfg.readFile( cfg_path.c_str() );
+    tfboost::ReadConfiguration( fCfg, cfg_path.c_str() );
     libconfig::Setting const& cfg_root = fCfg.getRoot();
 
     fTransferFunction = (const char*) cfg_root["TransferFunction"];
@@ -195,7 +195,7 @@ inline AnalysisApplication& AnalysisApplication::read_configuration(std::string 
         int     Nskip    = (int) (*fCfgTf)["NlinesToSkip"];
         TString tf_infile = (const char*) (*fCfgTf)["TFFile"];
 
-        tfboost::ReadTF( tf_infile, Nskip, fTimeTf, fCurrentTf, 1.0 /*scaling*/, true /*double range?*/ );
+        tfboost::ReadTF( tf_infile, Nskip, fTimeTf, fCurrentTf, fMax, c.dT );
     }
 
     return *this;

@@ -63,6 +63,9 @@ public:
     void apply(core::Signal& sig, TransformContext& /*ctx*/) const override
     {
         TSystemFile* currentnoisefile = (TSystemFile*) fIter.Next();
+        SAFE_EXIT( !currentnoisefile, "In NoiseFromFileModule: " << fC.NoiseDirectory
+                   << " has fewer noise files than there are events to process.")
+
         TString      currentnoisefilename = currentnoisefile->GetName();
 
         HostSignal_t noise_h;

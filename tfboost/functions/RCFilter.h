@@ -114,6 +114,9 @@ public:
 
         double tau= 1/(M_PI*2*fc);        
 
+        // the general expression is 0*log(0) at t=0
+        if( n == 1 ) return fdT * exp(-t/tau) / tau;
+
         return fdT * exp(-t/tau)*exp((n-1)*log((t/tau))) / (tau * tgamma(n)) ;
     }
 

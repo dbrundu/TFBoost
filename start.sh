@@ -14,13 +14,15 @@
 #   ./start.sh                              example run (bundled config + inputs)
 #   ./start.sh -c my.cfg                    run the analysis with your config
 #   ./start.sh -c my.cfg -i ./sig -o ./out  ...with custom input/output dirs
-#   ./start.sh --gui                        launch the Tkinter GUI instead
+#   ./start.sh --gui                        serve the GUI, to use in a browser
+#   ./start.sh --gui -i ./sig               ...with your input signals
 #
 # Options:
 #   -c, --configuration FILE   analysis config file (transfer function + params)
 #   -i, --input DIR            directory of input signals   (default: ./data/input)
 #   -o, --output DIR           directory for results        (default: ./data/results)
-#       --gui                  launch the GUI instead of the CLI backend
+#       --gui                  serve the GUI (container only) on port 8430, or on
+#                              TFB_GUI_PORT; results go to ./data/results
 #       --native               force the native (no-container) route
 #       --rebuild              rebuild the container image / re-run the native build
 #   -h, --help
@@ -34,7 +36,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
-IMAGE=tfboost
+IMAGE="${TFB_IMAGE:-tfboost}"
+GUI_IMAGE="${TFB_GUI_IMAGE:-tfboost-gui}"
+GUI_PORT="${TFB_GUI_PORT:-8430}"
 FORCE_NATIVE=0
 REBUILD=0
 MODE=analysis          # analysis | gui
@@ -42,7 +46,7 @@ CONFIG=""
 INPUT=""
 OUTPUT=""
 
-usage() { sed -n '3,30p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,32p' "$0" | sed 's/^# \{0,1\}//'; }
 need_val() { [ "$2" -ge 2 ] || { echo "Option $1 needs an argument (try --help)"; exit 2; }; }
 
 while [ $# -gt 0 ]; do
@@ -50,7 +54,7 @@ while [ $# -gt 0 ]; do
         -c|--config|--configuration) need_val "$1" $#; CONFIG="$2"; shift 2 ;;
         -i|--input)                  need_val "$1" $#; INPUT="$2";  shift 2 ;;
         -o|--output)                 need_val "$1" $#; OUTPUT="$2"; shift 2 ;;
-        --gui)      MODE=gui;        shift ;;
+        --gui|--web) MODE=gui;       shift ;;
         --native)   FORCE_NATIVE=1;  shift ;;
         --rebuild)  REBUILD=1;       shift ;;
         -h|--help)  usage; exit 0 ;;
@@ -62,26 +66,25 @@ log()  { printf '\033[1;34m[TFBoost]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[TFBoost]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[TFBoost]\033[0m %s\n' "$*" >&2; exit 1; }
 
-# The GUI has a fixed-pixel layout designed for ~96 dpi; on HiDPI / fractionally
-# scaled desktops it renders tiny. Pick a UI scale factor so it comes out the
-# right physical size. Honor an explicit TFB_UI_SCALE, else use the largest
-# monitor scale GNOME has configured, else 1.0.
-detect_ui_scale() {
-    if [ -n "${TFB_UI_SCALE:-}" ]; then echo "$TFB_UI_SCALE"; return; fi
-    local mx="$HOME/.config/monitors.xml" s=""
-    if [ -f "$mx" ]; then
-        s=$(grep -oE '<scale>[0-9.]+</scale>' "$mx" 2>/dev/null \
-            | grep -oE '[0-9.]+' | sort -rn | head -1)
-    fi
-    echo "${s:-1.0}"
-}
-
 #------------------------------------------------------------------------------
 # Container route
 #------------------------------------------------------------------------------
 detect_runtime() {
     if command -v podman >/dev/null 2>&1; then echo podman
     elif command -v docker >/dev/null 2>&1; then echo docker
+    fi
+}
+
+# An image from before the last change to the C++ sources still runs, but with
+# the old programs. Say so instead of leaving the user to find out. The dates of
+# the files tell it also for changes that aren't committed.
+warn_if_image_is_old() {
+    local rt="$1" built changed
+    built="$("$rt" image inspect --format '{{json .Created}}' "$IMAGE" 2>/dev/null | tr -d '"')"
+    built="$(date -d "$built" +%s 2>/dev/null)" || return 0
+    changed="$(find tfboost src CMakeLists.txt cmake install -type f ! -name '*.md' -newermt "@$built" -print -quit 2>/dev/null)" || return 0
+    if [ -n "$changed" ]; then
+        warn "Image '$IMAGE' is older than the C++ sources ($changed). Run again with --rebuild to update it."
     fi
 }
 
@@ -92,6 +95,7 @@ build_image_if_needed() {
         "$rt" build -f install/Dockerfile -t "$IMAGE" .
     else
         log "Reusing existing image '$IMAGE' (use --rebuild to force a rebuild)."
+        warn_if_image_is_old "$rt"
     fi
 }
 
@@ -123,53 +127,44 @@ run_container_analysis() {
     exec "$rt" run "${args[@]}" "$IMAGE"
 }
 
+# The GUI: the TFBoost image plus one web server (gui/, docs/gui/). It is
+# published on this machine only, and it can write to ./data and nowhere else.
 run_container_gui() {
     local rt="$1"
-    [ -n "${DISPLAY:-}" ] || die "No DISPLAY set; a running X server is required for the GUI. \
-Drop --gui for the headless CLI, or use --native."
+    [ -z "$OUTPUT" ] || die "--output doesn't go with --gui: results are in ./data/results."
+    [ -z "$CONFIG" ] || die "--configuration doesn't go with --gui: the GUI writes the configuration."
 
-    # Give the container access to the X server. Host-based access (xhost) alone
-    # is often not enough (the X server wants a cookie -> "Authorization required,
-    # but no authorization protocol specified"). The portable fix is to hand the
-    # container an Xauthority cookie whose entry has a *wildcard* hostname, so it
-    # authenticates from inside the container's network namespace.
-    local xauth=""
-    if command -v xauth >/dev/null 2>&1; then
-        xauth="$(mktemp --tmpdir tfboost.xauth.XXXXXX)"
-        xauth nlist "$DISPLAY" 2>/dev/null | sed -e 's/^..../ffff/' \
-            | xauth -f "$xauth" nmerge - 2>/dev/null || true
-        chmod 644 "$xauth"
-    fi
-    command -v xhost >/dev/null 2>&1 && xhost +local: >/dev/null 2>&1 || true
-    trap '[ -n "$xauth" ] && rm -f "$xauth"; command -v xhost >/dev/null 2>&1 && xhost -local: >/dev/null 2>&1 || true' EXIT
-
-    local xauth_args=()
-    [ -n "$xauth" ] && xauth_args=(-e XAUTHORITY=/tmp/.Xauthority -v "$xauth:/tmp/.Xauthority:ro")
-    local tty_flags=()
-    [ -t 0 ] && tty_flags=(-it)
-    local ui_scale
-    ui_scale="$(detect_ui_scale)"
+    # Quick when nothing changed: every step is cached.
+    log "Building image '$GUI_IMAGE' (the first time takes a few minutes)..."
+    local base="$IMAGE"
+    [ "$rt" = podman ] && [[ "$base" != */* ]] && base="localhost/$base"
+    "$rt" build -f gui/deploy/Containerfile --build-arg "TFBOOST_IMAGE=$base" -t "$GUI_IMAGE" gui
 
     mkdir -p "$HERE/data/input" "$HERE/data/results"
-    log "Launching the TFBoost GUI from the container (UI scale ${ui_scale}; override with TFB_UI_SCALE=..)..."
-    # Overlay the live gui/ sources over the baked-in copy so GUI code edits take
-    # effect without rebuilding the image (the GUI is pure Python).
-    exec "$rt" run --rm "${tty_flags[@]}" \
-        -e DISPLAY \
-        -e TFB_UI_SCALE="$ui_scale" \
-        "${xauth_args[@]}" \
-        -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
-        --security-opt label=disable \
-        -v "$HERE/gui:/opt/TFBoost/gui:ro" \
-        -v "$HERE/data:/data:Z" \
-        "$IMAGE" gui
+    local args=(--rm --name tfboost-gui
+        --read-only --tmpfs /tmp --cap-drop=ALL
+        --security-opt no-new-privileges --security-opt label=disable
+        -p "127.0.0.1:$GUI_PORT:8430"
+        -v "$HERE/data:/data" -e "TFBOOST_HOST_DATA_DIR=$HERE/data")
+    if [ -n "$INPUT" ]; then
+        [ -d "$INPUT" ] || die "Input directory not found: $INPUT"
+        args+=(-v "$(realpath "$INPUT"):/data/input:ro")
+    fi
+    # Rootless podman maps the container's root to you. Docker doesn't.
+    [ "$rt" = docker ] && args+=(--user "$(id -u):$(id -g)" -e HOME=/tmp)
+
+    log "Open http://127.0.0.1:$GUI_PORT in your browser. Ctrl+C stops the GUI."
+    exec "$rt" run "${args[@]}" "$GUI_IMAGE"
 }
 
 run_container() {
     local rt="$1"
     log "Container runtime: $rt"
     build_image_if_needed "$rt"
-    if [ "$MODE" = gui ]; then run_container_gui "$rt"; else run_container_analysis "$rt"; fi
+    case "$MODE" in
+        gui) run_container_gui "$rt" ;;
+        *)   run_container_analysis "$rt" ;;
+    esac
 }
 
 #------------------------------------------------------------------------------
@@ -185,15 +180,13 @@ install_deps_native() {
         $SUDO dnf install -y \
             gcc-c++ cmake git make \
             libconfig-devel tclap tbb-devel fftw-devel \
-            root \
-            python3-tkinter python3-matplotlib python3-pandas python3-pillow-tk
+            root
     elif command -v apt-get >/dev/null 2>&1; then
         log "Installing dependencies with apt..."
         $SUDO apt-get update
         $SUDO apt-get install -y \
             g++ cmake git make \
-            libconfig++-dev libtclap-dev libtbb-dev libfftw3-dev \
-            python3-tk python3-matplotlib python3-pandas python3-pil.imagetk
+            libconfig++-dev libtclap-dev libtbb-dev libfftw3-dev
         # ROOT is not in the default apt repositories.
     else
         die "No supported package manager (dnf/apt) found. Install the deps listed in README.md manually, \
@@ -247,13 +240,6 @@ run_native() {
         ensure_root
     fi
 
-    if [ "$MODE" = gui ]; then
-        local ui_scale; ui_scale="$(detect_ui_scale)"; export TFB_UI_SCALE="$ui_scale"
-        log "Launching the TFBoost GUI (UI scale ${ui_scale}; override with TFB_UI_SCALE=..)..."
-        cd "$HERE/gui"
-        exec python3 TFBoostGui.py
-    fi
-
     # --- analysis: the binary reads ../etc/configuration.cfg from build/ -------
     local cfg="${CONFIG:-$HERE/examples/config.cfg}"
     [ -f "$cfg" ] || die "Config file not found: $cfg"
@@ -276,6 +262,8 @@ run_native() {
 main() {
     local rt=""
     [ "$FORCE_NATIVE" -eq 0 ] && rt="$(detect_runtime)"
+    [ "$MODE" = gui ] && [ -z "$rt" ] && die "--gui runs in a container: it needs podman or docker, \
+and doesn't go with --native. To run it without one, see docs/gui/DEPLOYMENT.md."
 
     if [ -n "$rt" ]; then
         run_container "$rt"

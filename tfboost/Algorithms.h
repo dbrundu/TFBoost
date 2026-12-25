@@ -74,7 +74,7 @@ inline size_t ConstantFraction(Iterable const& vout, double const& fraction, dou
  * Time over threshold algorithm return the difference of positions
  * for which the signal 
  * is greater than 2 thresholds, Vthr1 and Vthr2
- * If not found returns 0
+ * If not found returns -1
  */
 template<SignalContainer Iterable>
 inline double TimeOverThr(Iterable vout, Iterable const& time, double const& Vthr1, double const& Vthr2)
@@ -87,7 +87,7 @@ inline double TimeOverThr(Iterable vout, Iterable const& time, double const& Vth
     size_t t2 = vout.size() - LeadingEdge(vout , Vthr2);
     
     ERROR_RETURN( t1==vout.size() || t2==vout.size(), 
-                  "In TimeOverThr: no element found.", vout.size() )
+                  "In TimeOverThr: no element found.", -1.0 )
                   
     return  time[t2] - time[t1];
 }
@@ -131,6 +131,30 @@ inline double GetVAtPeak(Iterable const& vout)
 
 
 /*
+ * Value of a container at a position returned by the algorithms above.
+ * When there is none (they return the size of the signal if no element is
+ * found) returns -1, that is "not measured": it isn't added to the histograms.
+ */
+template<SignalContainer Iterable>
+inline double ValueAt(Iterable const& values, size_t const& position)
+{
+    return position < values.size() ? double(values[position]) : -1.0;
+}
+
+
+
+/*
+ * Changes the unit of a measurement, leaving -1 ("not measured") as it is.
+ */
+inline double InUnits(double const& value, double const& factor)
+{
+    return value == -1.0 ? -1.0 : factor*value;
+}
+
+
+
+
+/*
  * Computation of the slope of a smooth signal
  * (i.e. without noise) at a specific position
  * If out of range exit with -1
@@ -139,7 +163,7 @@ template<SignalContainer Iterable>
 inline double SlopeOnThrs(Iterable const& vout, size_t const& Tth)
 {
 
-    ERROR_RETURN( vout.size() == Tth-1, "In SlopeOnThrs: out of range.", -1.0)
+    ERROR_RETURN( Tth+1 >= vout.size(), "In SlopeOnThrs: out of range.", -1.0)
     
     return ( vout[Tth+1] - vout[Tth]) ; //* 1e6;
     
@@ -208,7 +232,7 @@ inline doublePair_t LinearFitNearThr(double   const& Thr,
     const size_t min_fit = (TOA - half_fit_range); 
     const size_t max_fit = (TOA + half_fit_range); 
     
-    ERROR_RETURN( min_fit < 0 || max_fit > data.size(), 
+    ERROR_RETURN( min_fit < 0 || max_fit >= data.size(), 
                   "In LinearFitNearThr(), out of range limit. Exit with -1", doublePair_t(-1.0,-1.0)) 
             
     TGraph graph;
@@ -248,7 +272,7 @@ inline doublePair_t GaussianFitNearVmax(Iterable const& data,
     const size_t min_fit = (t0 - half_fit_range); 
     const size_t max_fit = (t0 + half_fit_range);
 
-    ERROR_RETURN( min_fit < 0 || max_fit > data.size(), 
+    ERROR_RETURN( min_fit < 0 || max_fit >= data.size(), 
                  "In GaussianFitNearVmax(), out of range limit. Exit with -1", doublePair_t(-1.0,-1.0) )
             
     TGraph graph;
@@ -313,10 +337,8 @@ inline doubleTriple_t TimeRefMethod(Iterable const& vout,
     size_t idx_0      =  LeadingEdge(subtr , newthr);
     int    min_fit    =  idx_0 - half_fit_range;
     int    max_fit    =  idx_0 + half_fit_range;
-    double min_fit_t  =  time[min_fit];
-    double max_fit_t  =  time[max_fit];
     
-    ERROR_RETURN( newthr<0 || min_fit < 0 || max_fit > (int) N, 
+    ERROR_RETURN( newthr<0 || min_fit < 0 || max_fit >= (int) N, 
                  "Error in TimeRefMethod() [out of range], Exit with (-1,0)", doubleTriple_t(-1.0, -1.0, -1.0) )
                  
     

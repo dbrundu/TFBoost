@@ -70,7 +70,7 @@ public:
         }
 
         size_t TOA_LE      = tfboost::algo::LeadingEdge(sig.amplitude(), c.LEthr);
-        m[_toa_le]         = sig.time()[TOA_LE] ;
+        m[_toa_le]         = tfboost::algo::ValueAt(sig.time(), TOA_LE);
 
         size_t TimeAtPeak  = tfboost::algo::GetTimeAtPeak(sig.amplitude());
         m[_tpeak]          = sig.time()[TimeAtPeak] ;
@@ -78,23 +78,23 @@ public:
         m[_vpeak]          = tfboost::algo::GetVAtPeak(sig.amplitude());
 
         size_t TOA_CFD     = tfboost::algo::ConstantFraction(sig.amplitude(), c.CFD_fr, m[_vpeak]);
-        m[_toa_cfd]        = sig.time()[TOA_CFD] ;
+        m[_toa_cfd]        = tfboost::algo::ValueAt(sig.time(), TOA_CFD);
 
         auto rm            = tfboost::algo::TimeRefMethod( sig.amplitude(), sig.time(), m[_vpeak], c.RM_delay, c.bound_fit, /*noise?*/false, /*plot?*/false );
         m[_toa_rm]         = std::get<0>( rm );
-        m[_dvdt_rm]        = 1e-6 * std::get<2>( rm );
+        m[_dvdt_rm]        = tfboost::algo::InUnits( std::get<2>( rm ), 1e-6 );
         m[_vonth_rm]       = std::get<1>( rm );
 
-        m[_dvdt_le]        = 1e-6 * mctx.SampRate * tfboost::algo::SlopeOnThrs(sig.amplitude(), TOA_LE);
-        m[_dvdt_cfd]       = 1e-6 * mctx.SampRate * tfboost::algo::SlopeOnThrs(sig.amplitude(), TOA_CFD);
+        m[_dvdt_le]        = tfboost::algo::InUnits( tfboost::algo::SlopeOnThrs(sig.amplitude(), TOA_LE), 1e-6 * mctx.SampRate );
+        m[_dvdt_cfd]       = tfboost::algo::InUnits( tfboost::algo::SlopeOnThrs(sig.amplitude(), TOA_CFD), 1e-6 * mctx.SampRate );
 
-        m[_vonth_le]       = sig.amplitude()[TOA_LE];
-        m[_vonth_cfd]      = sig.amplitude()[TOA_CFD];
+        m[_vonth_le]       = tfboost::algo::ValueAt(sig.amplitude(), TOA_LE);
+        m[_vonth_cfd]      = tfboost::algo::ValueAt(sig.amplitude(), TOA_CFD);
 
         // adding the time-tagger resolution
         if(c.TimeReferenceResolution)
             for(auto key : {_toa_le, _tpeak, _toa_cfd, _toa_rm, _tot} )
-                m[key] += mctx.TR_res;
+                if(m[key] > -1.0) m[key] += mctx.TR_res;
 
         mctx.toa_le_idx  = TOA_LE;
         mctx.toa_cfd_idx = TOA_CFD;

@@ -30,6 +30,7 @@
 
 #include <utility>
 #include <tfboost/Types.h>
+#include <tfboost/core/Spline.h>
 
 namespace tfboost {
 
@@ -76,7 +77,7 @@ public:
     inline bool empty() const { return fAmplitude.empty(); }
 
     // cubic-spline interpolant over (time, amplitude); the Signal must outlive it
-    inline auto spline() const { return hydra::make_spline<double>(fTime, fAmplitude); }
+    inline auto spline() const { return tfboost::core::make_spline<double>(fTime, fAmplitude); }
 
 private:
 
